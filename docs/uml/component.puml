@@ -1,0 +1,110 @@
+@startuml component
+title Диаграмма компонентов системы «EventPulse Dashboard»
+
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam ranksep 45
+skinparam nodesep 35
+
+interface "IOrganizerUI" as iUi
+
+component "<<subsystem>>\nEventPulseFrontend (React SPA)\n " as Frontend {
+  portin " " as pUiIn
+  portout " " as pCrud
+  portout " " as pAnalytics
+  portout " " as pExport
+
+  component "OrganizerDashboardView" as DashView
+  component "KpiMetricsPanel" as KpiPanel
+  component "EventCrudModal" as CrudModal
+  component "SalesDashboardTable" as SalesTable
+  component "EventStateStore" as Store
+
+  pUiIn -- DashView
+  DashView --> KpiPanel
+  DashView --> CrudModal
+  DashView --> SalesTable
+  KpiPanel --> Store
+  CrudModal --> Store
+  SalesTable --> Store
+
+  Store -- pCrud
+  Store -- pAnalytics
+  Store -- pExport
+}
+
+iUi -- pUiIn
+
+component "PaymentGateway" <<component>> as PG {
+  portout " " as pPg
+}
+
+interface "IEventCRUD" as iCrudApi
+interface "IAnalyticsAPI" as iAnalyticsApi
+interface "IReportExport" as iExportApi
+interface "IPaymentWebhook" as iWebhook
+
+pCrud --( iCrudApi
+pAnalytics --( iAnalyticsApi
+pExport --( iExportApi
+pPg --( iWebhook
+
+component "<<subsystem>>\nEventPulseBackend (Node.js / Express)\n " as Backend {
+  portin " " as pInCrud
+  portin " " as pInAnalytics
+  portin " " as pInExport
+  portin " " as pInWebhook
+  portout " " as pOutDb
+
+  rectangle "internal structure" as BackInner {
+    component "EventController" as Ctrl
+    component "ExportService" as Export
+    component "EventService" as Svc
+    component "AnalyticsAggregator" as Analytics
+    component "TicketQuotaManager" as Quota
+    component "PromoCodeService" as Promo
+
+    interface "IReportGen" as iGen
+    interface "IEventService" as iSvc
+    interface "IAnalyticsCalc" as iCalc
+    interface "IQuotaLock" as iQuota
+    interface "IPromoValidation" as iPromo
+
+    Ctrl --( iGen
+    iGen -- Export
+    Ctrl --( iSvc
+    iSvc -- Svc
+    Ctrl --( iCalc
+    iCalc -- Analytics
+
+    Svc --( iQuota
+    iQuota -- Quota
+    Quota --( iPromo
+    iPromo -- Promo
+  }
+
+  pInCrud -- Ctrl
+  pInAnalytics -- Ctrl
+  pInExport -- Ctrl
+  pInWebhook -- Quota
+
+  Svc -- pOutDb
+  Quota -- pOutDb
+  Analytics -- pOutDb
+  Promo -- pOutDb
+}
+
+iCrudApi -- pInCrud
+iAnalyticsApi -- pInAnalytics
+iExportApi -- pInExport
+iWebhook -- pInWebhook
+
+interface "ISqlStorage (ACID)" as iSql
+
+component "PostgreSQLDatabase" <<component>> as DB {
+  portin " " as pDb
+}
+
+pOutDb --( iSql
+iSql -- pDb
+@enduml

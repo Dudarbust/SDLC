@@ -1,0 +1,71 @@
+@startuml deployment
+title Диаграмма развёртывания системы «EventPulse Dashboard»
+
+skinparam shadowing false
+skinparam componentStyle uml2
+skinparam nodesep 45
+skinparam ranksep 45
+
+node "Client Workstation" <<device>> as Client {
+  node "Web Browser (Chrome / Edge)" <<executionEnvironment>> as Browser {
+    artifact "eventpulse-spa.bundle.js" <<artifact>> as SpaBundle {
+      file "index.html"
+      file "app.min.js"
+      file "styles.css"
+    }
+    component "EventPulseFrontend" <<component>> as CompUI
+    SpaBundle ..> CompUI : <<manifest>>
+  }
+}
+
+node "Application Server (Linux VPS)" <<device>> as AppServer {
+  node "Nginx Reverse Proxy" <<executionEnvironment>> as Nginx {
+    artifact "nginx.conf" <<file>>
+    artifact "ssl_cert.pem" <<file>>
+  }
+
+  node "Node.js 20 LTS Runtime" <<executionEnvironment>> as NodeEnv {
+    artifact "eventpulse-api.tar.gz" <<artifact>> as ApiPkg {
+      folder "dist" <<folder>> {
+        file "server.js"
+        file ".env.production"
+      }
+      folder "node_modules" <<folder>> {
+        artifact "express.js" <<library>>
+        artifact "pg.js" <<library>>
+        artifact "exceljs.js" <<library>>
+        artifact "pdfkit.js" <<library>>
+      }
+    }
+
+    component "EventController & Service" <<component>> as CompApi
+    component "TicketQuotaManager" <<component>> as CompQuota
+    component "ExportService" <<component>> as CompExport
+
+    interface "IQuotaLock" as iLock
+    interface "IReportExport" as iRep
+
+    ApiPkg ..> CompApi : <<manifest>>
+    CompApi --( iLock
+    iLock -- CompQuota
+    CompApi --( iRep
+    iRep -- CompExport
+    ApiPkg ..> CompQuota : <<manifest>>
+    ApiPkg ..> CompExport : <<manifest>>
+  }
+}
+
+node "Database Server" <<device>> as DbServer {
+  node "PostgreSQL 16 Server" <<executionEnvironment>> as PgEnv {
+    artifact "001_init_schema.sql" <<artifact>> as SqlInit
+    artifact "eventpulse_pgdata" <<artifact>> as PgData
+    component "DataAccessLayer (ACID)" <<component>> as CompDb
+    SqlInit ..> CompDb : <<manifest>>
+    PgData ..> CompDb : <<manifest>>
+  }
+}
+
+Browser -- Nginx : "HTTPS / REST JSON (443)"
+Nginx -- NodeEnv : "HTTP Reverse Proxy (3000)"
+NodeEnv -- PgEnv : "TCP/IP + TLS (5432)"
+@enduml
