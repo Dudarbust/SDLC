@@ -1,0 +1,186 @@
+@startuml class
+title Диаграмма классов системы «EventPulse Dashboard»
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+
+enum EventStatus <<enumeration>> {
+  DRAFT
+  ACTIVE
+  SOLD_OUT
+  CANCELLED
+  COMPLETED
+}
+
+enum TierType <<enumeration>> {
+  VIP
+  STANDARD
+}
+
+enum DiscountType <<enumeration>> {
+  PERCENT
+  FIXED
+}
+
+interface IEventRepository <<interface>> {
+  + findById(id: UUID): Event
+  + findAll(filter: EventFilterDTO): Event[]
+  + save(event: Event): Event
+  + softCancel(id: UUID): void
+}
+
+interface IQuotaManager <<interface>> {
+  + reserveTickets(eventId: UUID, tierType: TierType, qty: int, promoCode: String): SalesRecord
+  + releaseQuotas(eventId: UUID): void
+}
+
+interface IReportExporter <<interface>> {
+  + exportXlsx(rows: SalesSummaryRowDTO[]): byte[]
+  + exportPdf(rows: SalesSummaryRowDTO[]): byte[]
+}
+
+class OrganizerUser {
+  # id: UUID
+  # email: String
+  # fullName: String
+  + <<constructor>> OrganizerUser(id: UUID, email: String, fullName: String)
+  + manageEvents(): void
+  + viewSalesSummary(): SalesSummaryRowDTO[]
+}
+
+class AdminUser {
+  - auditScope: String
+  + <<constructor>> AdminUser(id: UUID, email: String, fullName: String, scope: String)
+  + managePromoCodes(dto: PromoCodeDTO): PromoCode
+  + viewAuditLog(): AuditEntry[]
+}
+
+class Event <<entity>> {
+  - id: UUID
+  - organizerId: UUID
+  - title: String
+  - eventDate: DateTime
+  - venue: String
+  - totalCapacity: int
+  - status: EventStatus
+  + <<constructor>> Event(title: String, date: DateTime, venue: String, capacity: int)
+  + publish(): void
+  + cancel(hasSoldTickets: boolean): void
+  + markCompleted(): void
+  + getRemainingCapacity(): int
+}
+
+class TicketTier <<entity>> {
+  - id: UUID
+  - eventId: UUID
+  - tierType: TierType
+  - price: Decimal
+  - quota: int
+  - soldCount: int
+  + <<constructor>> TicketTier(tierType: TierType, price: Decimal, quota: int)
+  + getAvailable(): int
+  + canReserve(qty: int): boolean
+  + calculateRevenue(): Decimal
+}
+
+class PromoCode <<entity>> {
+  - id: UUID
+  - code: String
+  - discountType: DiscountType
+  - discountValue: Decimal
+  - validUntil: DateTime
+  - isActive: boolean
+  + isValid(now: DateTime): boolean
+  + applyDiscount(baseAmount: Decimal): Decimal
+}
+
+class SalesRecord <<entity>> {
+  - id: UUID
+  - eventId: UUID
+  - tierId: UUID
+  - promoCodeId: UUID
+  - quantity: int
+  - finalAmount: Decimal
+  - purchasedAt: DateTime
+}
+
+class CreateEventDTO <<dto>> {
+  + title: String
+  + eventDate: DateTime
+  + venue: String
+  + totalCapacity: int
+  + vipPrice: Decimal
+  + vipQuota: int
+  + standardPrice: Decimal
+  + standardQuota: int
+}
+
+class EventController <<controller>> {
+  - eventService: EventService
+  - analyticsAggregator: AnalyticsAggregator
+  - reportExporter: IReportExporter
+  + createEvent(dto: CreateEventDTO): HttpResponse
+  + updateEvent(id: UUID, dto: CreateEventDTO): HttpResponse
+  + getSalesSummary(filter: EventFilterDTO): HttpResponse
+  + exportAnalytics(format: String): byte[]
+}
+
+class EventService <<service>> {
+  - repository: IEventRepository
+  - quotaManager: IQuotaManager
+  + createWithTiers(dto: CreateEventDTO): Event
+  + validateBusinessRules(dto: CreateEventDTO): boolean
+  + deleteOrCancel(id: UUID): void
+}
+
+class TicketQuotaManager <<service>> {
+  - pool: PgPool
+  + reserveTickets(eventId: UUID, tierType: TierType, qty: int, promoCode: String): SalesRecord
+  + releaseQuotas(eventId: UUID): void
+  - lockTierForUpdate(eventId: UUID, tierType: TierType): TicketTier
+}
+
+class AnalyticsAggregator <<service>> {
+  + calculateEventRevenue(tiers: TicketTier[]): Decimal
+  + buildKpiSummary(events: Event[]): KpiSummaryDTO
+}
+
+class PostgresEventRepository {
+  - pool: PgPool
+  + findById(id: UUID): Event
+  + findAll(filter: EventFilterDTO): Event[]
+  + save(event: Event): Event
+  + softCancel(id: UUID): void
+}
+
+class ExcelPdfExporter {
+  + exportXlsx(rows: SalesSummaryRowDTO[]): byte[]
+  + exportPdf(rows: SalesSummaryRowDTO[]): byte[]
+}
+
+AdminUser --|> OrganizerUser : generalization
+OrganizerUser "1" o-- "0..*" Event : manages
+Event "1" *-- "2" TicketTier : contains
+TicketTier "1" -- "0..*" SalesRecord : recorded in
+PromoCode "0..1" -- "0..*" SalesRecord : applied to
+Event ..> EventStatus : <<use>>
+TicketTier ..> TierType : <<use>>
+PromoCode ..> DiscountType : <<use>>
+
+EventController o-- EventService
+EventController o-- AnalyticsAggregator
+EventController o-- IReportExporter
+EventService o-- IEventRepository
+EventService o-- IQuotaManager
+EventService ..> CreateEventDTO : <<use>>
+
+PostgresEventRepository ..|> IEventRepository
+TicketQuotaManager ..|> IQuotaManager
+ExcelPdfExporter ..|> IReportExporter
+
+TicketQuotaManager ..> SalesRecord : <<use>>
+TicketQuotaManager ..> PromoCode : <<use>>
+AnalyticsAggregator ..> Event : <<use>>
+@enduml

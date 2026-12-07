@@ -2,13 +2,13 @@
 
 Для EventPulse (Event Organizer Backoffice Dashboard)
 
-Версия 1.0
+Версия 1.1
 
 Подготовил: Чурик М.В. (гр. 439401)
 
 БГУИР, Факультет компьютерных систем и сетей, Кафедра ЭВМ
 
-2026-11-05
+2026-12-07
 
 ## Оглавление
 
@@ -31,6 +31,7 @@
 |------|------|--------------------|---------|
 | Чурик М.В. | 2026-11-04 | Начальная редакция системных требований и архитектуры | 0.1 |
 | Чурик М.В. | 2026-11-05 | Включение модулей экспорта Excel/PDF и промокодов | 1.0 |
+| Чурик М.В. | 2026-12-07 | Добавлены UML-диаграммы статической структуры (классов, компонентов, развёртывания) и ссылки на реализацию в `src/` | 1.1 |
 
 ---
 
@@ -143,3 +144,17 @@ RESTful JSON API для обмена данными между SPA и серве
   4. **Диаграмма последовательности (Sequence):** детализирует синхронное и транзакционное взаимодействие между `:EventCrudModal`, `:EventController` и `:TicketQuotaManager` при сохранении события в PostgreSQL.
      ![Sequence Diagram](../docs/uml/sequence.png)
 * **More Information:** Текстовые описания актёров и потоки событий вынесены в `docs/additional-specs.md`, глоссарий — в `docs/glossary.md`.
+
+### VIEW-05: Модели статической структуры системы (UML 2.5)
+* **ID:** [VIEW-005]-StaticStructureUML
+* **Title:** Диаграммы классов, компонентов и развёртывания
+* **Viewpoint:** Логическая структура, компонентная композиция и физическое развёртывание (Structure, Component & Deployment)
+* **Representation:**
+  1. **Диаграмма классов (Class Diagram):** определяет объектно-ориентированную структуру доменных сущностей (`Event`, `TicketTier`, `PromoCode`, `SalesRecord`), иерархию пользователей (`OrganizerUser`, `AdminUser`), перечисления (`EventStatus`, `TierType`, `DiscountType`), интерфейсы контрактов (`IEventRepository`, `IQuotaManager`, `IReportExporter`), контроллер (`EventController`) и сервисы (`EventService`, `TicketQuotaManager`, `AnalyticsAggregator`, `ExcelPdfExporter`, `PostgresEventRepository`).
+     ![Class Diagram](../docs/uml/class.png)
+  2. **Диаграмма компонентов (Component Diagram):** отражает разбиение системы на подсистемы `EventPulseFrontend (React SPA)` и `EventPulseBackend (Node.js / Express)`, взаимодействие с `PostgreSQLDatabase` и внешним `PaymentGateway` через порты, делегирующие коннекторы и интерфейсы сборки (ball-and-socket: `IEventCRUD`, `IAnalyticsAPI`, `IReportExport`, `IPaymentWebhook`, `ISqlStorage (ACID)`).
+     ![Component Diagram](../docs/uml/component.png)
+  3. **Диаграмма развёртывания (Deployment Diagram):** описывает распределение артефактов (`eventpulse-spa.bundle.js`, `eventpulse-api.tar.gz`, `001_init_schema.sql`, `eventpulse_pgdata`) и библиотек (`express.js`, `pg.js`, `exceljs.js`, `pdfkit.js`) по узлам `Client Workstation`, `Application Server (Linux VPS)` и `Database Server`, связи манифестации (`«manifest»`) и сетевые протоколы (`HTTPS/443`, `HTTP/3000`, `TCP+TLS/5432`).
+     ![Deployment Diagram](../docs/uml/deployment.png)
+* **Реализация в коде:** Базовая реализация схемы БД, бэкенд-сервисов и React-компонентов размещена в каталоге `src/` (`src/db/migrations/001_init_schema.sql`, `src/backend/src/`, `src/frontend/src/`).
+* **More Information:** Обоснование механизмов построения и типов связей зафиксировано в `adr/adr-template.md` (ADR-003, ADR-004, ADR-005).
